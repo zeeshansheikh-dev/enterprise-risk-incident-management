@@ -1,5 +1,7 @@
 ﻿# Enterprise Risk & Incident Management System (ERIMS)
 
+[![ERIMS Backend CI](https://github.com/zeeshansheikh-dev/enterprise-risk-incident-management/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/zeeshansheikh-dev/enterprise-risk-incident-management/actions/workflows/backend-ci.yml)
+
 ![Java](https://img.shields.io/badge/Java-17-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen)
 ![MySQL](https://img.shields.io/badge/MySQL-Database-blue)
@@ -266,4 +268,5 @@ Activity monitoring, filtering and CSV export.
 ### Swagger API Documentation
 
 ![Swagger](screenshots/swagger.png)
+
 
