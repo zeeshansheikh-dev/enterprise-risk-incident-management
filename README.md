@@ -1,4 +1,4 @@
-﻿# Enterprise Risk & Incident Management System (ERIMS)
+# Enterprise Risk & Incident Management System (ERIMS)
 
 [![ERIMS Backend CI](https://github.com/zeeshansheikh-dev/enterprise-risk-incident-management/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/zeeshansheikh-dev/enterprise-risk-incident-management/actions/workflows/backend-ci.yml)
 
@@ -66,15 +66,55 @@ JWT-based authentication and role-based access control.
 
 ## System Architecture
 
+ERIMS follows a layered architecture with containerized services,
+JWT authentication and role-based access control.
+
 ```mermaid
 flowchart TD
-    A[Web Browser] --> B[HTML CSS JavaScript Frontend]
-    B -->|REST API| C[Spring Security and JWT]
-    C --> D[REST Controllers]
-    D --> E[Service Layer]
-    E --> F[JPA Repository Layer]
-    F --> G[(MySQL Database)]
+    U["Admin / Manager / Employee"]
+
+    subgraph Docker["Docker Compose Environment"]
+        N["Nginx Reverse Proxy"]
+        F["HTML / CSS / JavaScript Frontend"]
+        S["Spring Security - JWT and RBAC"]
+        C["REST API Controllers"]
+        B["Business Logic Services"]
+        R["Spring Data JPA Repositories"]
+        D[("MySQL 8.4")]
+        V[("Persistent Docker Volume")]
+
+        N --> F
+        N -->|REST API| S
+        S --> C
+        C --> B
+        B --> R
+        R --> D
+        D --- V
+    end
+
+    U -->|HTTP Port 5501| N
+
+    classDef frontend fill:#dbeafe,stroke:#2563eb,color:#111827
+    classDef backend fill:#dcfce7,stroke:#16a34a,color:#111827
+    classDef database fill:#fef3c7,stroke:#d97706,color:#111827
+
+    class F,N frontend
+    class S,C,B,R backend
+    class D,V database
 ```
+
+### Architecture Layers
+
+| Layer | Responsibility |
+|---|---|
+| Presentation | Web interface |
+| Reverse Proxy | Frontend hosting and API routing |
+| Security | JWT authentication and RBAC |
+| Controller | REST API request handling |
+| Service | Business logic and validation |
+| Repository | Database access using Spring Data JPA |
+| Database | Persistent relational data storage |
+
 
 ## Risk Assessment Model
 
