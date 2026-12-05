@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERIMS | Compliance Management</title>
+  <link rel="stylesheet" href="../css/style.css">
+
+  <link rel="stylesheet" href="../css/compliance.css">
+</head>
+
+<body>
+
+  <aside class="sidebar">
+    <div class="logo">ERIMS</div>
+    <p class="brand-caption">Enterprise Risk Management</p>
+    <nav>
+      <a href="dashboard.html">Overview</a>
+      <a href="risks.html">Risk Management</a>
+      <a href="incidents.html">Incident Management</a>
+      <a href="tasks.html">Mitigation Tasks</a>
+      <a href="compliance.html" class="active" aria-current="page">Compliance Management</a>
+      <a href="users.html">User Management</a>
+      <a href="audit.html">Audit Logs</a>
+    </nav>
+    <div class="sidebar-footer">ERIMS Workspace</div>
+  </aside>
+  <div class="workspace">
+    <div class="topbar"><span>Workspace / Compliance Management</span><button type="button" id="logoutButton">Logout</button></div>
+    <main class="container">
+
+    <header class="header">
+      <div>
+        <h1>Compliance Management</h1>
+        <p>Monitor organizational policies and compliance controls</p>
+      </div>
+    </header>
+
+    <p id="message" class="message" role="status"></p>
+
+    <!-- COMPLIANCE STATISTICS -->
+
+    <section class="stats-grid">
+
+      <div class="stat-card">
+        <h3>Total Controls</h3>
+        <div class="value blue" id="totalControls">--</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Compliant Controls</h3>
+        <div class="value green" id="compliantControls">--</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Non-Compliant Controls</h3>
+        <div class="value red" id="nonCompliantControls">--</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Compliance Rate</h3>
+        <div class="value blue" id="complianceRate">--</div>
+      </div>
+
+    </section>
+
+    <!-- COMPLIANCE REGISTER -->
+
+    <section class="panel">
+
+      <div class="header">
+        <h2>Compliance Register</h2>
+
+        <button class="btn" id="createButton">
+          + Add Control
+        </button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Control Name</th>
+              <th>Description</th>
+              <th>Owner</th>
+              <th>Status</th>
+              <th>Review Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody id="controlTable">
+            <tr>
+              <td colspan="7">Loading controls...</td>
+            </tr>
+          </tbody>
+
+        </table>
+      </div>
+
+    </section>
+
+    <!-- CREATE / EDIT FORM -->
+
+    <section class="panel" id="formPanel" hidden>
+
+      <h2 id="formTitle">Add Compliance Control</h2>
+
+      <form id="controlForm" class="form-grid">
+
+        <div class="field full">
+          <label for="controlName">Control Name</label>
+          <input id="controlName" required>
+        </div>
+
+        <div class="field full">
+          <label for="description">Description</label>
+          <textarea id="description" required></textarea>
+        </div>
+
+        <div class="field">
+          <label for="ownerId">Owner User ID</label>
+          <input id="ownerId" type="number" min="1" required>
+        </div>
+
+        <div class="field">
+          <label for="status">Compliance Status</label>
+
+          <select id="status" required>
+            <option value="COMPLIANT">COMPLIANT</option>
+            <option value="NON_COMPLIANT">NON_COMPLIANT</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="reviewDate">Review Date</label>
+          <input id="reviewDate" type="date" required>
+        </div>
+
+        <div class="field full">
+
+          <button type="submit" class="btn btn-green">
+            Save Control
+          </button>
+
+          <button type="button"
+                  class="btn btn-secondary"
+                  id="cancelButton">
+            Cancel
+          </button>
+
+        </div>
+
+      </form>
+
+    </section>
+
+  </main>
+  </div>
+
+  <script>
+
+    const API_BASE = "http://localhost:8080";
+    const token = sessionStorage.getItem("erims_token");
+    const role = (sessionStorage.getItem("erims_role") || "").replace(/^ROLE_/, "").toUpperCase();
+    const username = sessionStorage.getItem("erims_name") || "User";
+    const canManage = Boolean(token) && ["ADMIN", "MANAGER"].includes(role);
+    function clearSession() {
+      ["erims_token", "erims_role", "erims_name"].forEach(key => sessionStorage.removeItem(key));
+    }
+    function applyRolePermissions() {
+      document.getElementById("createButton").style.display = canManage ? "" : "none";
+      if (role !== "ADMIN") {
+        document.querySelectorAll('nav a[href="users.html"], nav a[href="audit.html"]').forEach(a => a.style.display = "none");
+      }
+      const footer = document.querySelector(".sidebar-footer");
+      const name = document.createElement("div");
+      name.textContent = username;
+      const badge = document.createElement("span");
+      badge.textContent = role;
+      badge.style.cssText = "display:inline-block;margin-top:6px;padding:4px 8px;border-radius:4px;background:#2563eb;color:white;font-size:11px;font-weight:bold";
+      footer.replaceChildren(name, badge);
+    }
+
+    let selectedControlId = null;
+
+    const form = document.getElementById("controlForm");
+    const formPanel = document.getElementById("formPanel");
+
+    function showMessage(text, error = false) {
+
+      const element = document.getElementById("message");
+
+      element.textContent = text;
+      element.classList.toggle("error", error);
+    }
+
+    // COMMON API FUNCTION
+
+    async function apiRequest(path, options = {}) {
+
+      const response = await fetch(API_BASE + path, {
+        ...options,
+
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/json",
+
+          ...(options.body
+            ? { "Content-Type": "application/json" }
+            : {})
+        }
+      });
+
+      if (response.status === 401) {
+
+        clearSession();
+        window.location.replace("../index.html");
+
+        throw new Error("Session expired");
+      }
+
+      if (!response.ok) {
+
+        const errorText = await response.text();
+
+        throw new Error(
+          "HTTP " + response.status + ": " + errorText
+        );
+      }
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      const body = await response.text();
+
+      return body ? JSON.parse(body) : null;
+    }
+
+    // UPDATE STATISTICS
+
+    function updateStatistics(controls) {
+
+      const total = controls.length;
+
+      const compliant = controls.filter(
+        control => control.status === "COMPLIANT"
+      ).length;
+
+      const nonCompliant = controls.filter(
+        control => control.status === "NON_COMPLIANT"
+      ).length;
+
+      const rate = total > 0
+        ? Math.round((compliant / total) * 100) + "%"
+        : "N/A";
+
+      document.getElementById(
+        "totalControls"
+      ).textContent = total;
+
+      document.getElementById(
+        "compliantControls"
+      ).textContent = compliant;
+
+      document.getElementById(
+        "nonCompliantControls"
+      ).textContent = nonCompliant;
+
+      document.getElementById(
+        "complianceRate"
+      ).textContent = rate;
+    }
+
+    function addCell(row, value) {
+
+      const cell = row.insertCell();
+
+      cell.textContent = value ?? "-";
+
+      return cell;
+    }
+
+    // LOAD COMPLIANCE CONTROLS
+
+    async function loadControls() {
+
+      const tbody = document.getElementById("controlTable");
+
+      try {
+
+        const controls = await apiRequest("/api/compliance");
+
+        if (!Array.isArray(controls)) {
+          throw new Error("Unexpected compliance response");
+        }
+
+        updateStatistics(controls);
+
+        tbody.replaceChildren();
+
+        if (controls.length === 0) {
+
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+
+          cell.colSpan = 7;
+          cell.textContent = "No compliance controls found.";
+
+          return;
+        }
+
+        controls.forEach(control => {
+
+          const row = tbody.insertRow();
+
+          addCell(row, control.id);
+          addCell(row, control.controlName);
+          addCell(row, control.description);
+
+          addCell(
+            row,
+            control.ownerName ?? control.ownerId
+          );
+
+          const statusCell = row.insertCell();
+          const badge = document.createElement("span");
+
+          badge.className = "badge";
+
+          if (
+            ["COMPLIANT", "NON_COMPLIANT"]
+              .includes(control.status)
+          ) {
+            badge.classList.add(control.status);
+          }
+
+          badge.textContent = control.status ?? "-";
+
+          statusCell.appendChild(badge);
+
+          addCell(row, control.reviewDate);
+
+          const actions = row.insertCell();
+          if (!canManage) {
+            actions.textContent = "View only";
+            return;
+          }
+          const editButton = document.createElement("button");
+
+          editButton.type = "button";
+          editButton.className = "btn";
+          editButton.textContent = "Edit Control";
+
+          editButton.addEventListener("click", () => {
+            editControl(control);
+          });
+
+          actions.appendChild(editButton);
+        });
+
+      } catch (error) {
+
+        console.error(error);
+
+        showMessage(error.message, true);
+
+        tbody.replaceChildren();
+
+        const row = tbody.insertRow();
+        const cell = row.insertCell();
+
+        cell.colSpan = 7;
+        cell.textContent = "Unable to load compliance controls.";
+      }
+    }
+
+    // OPEN CREATE FORM
+
+    document.getElementById("createButton")
+      .addEventListener("click", () => {
+
+        if (!canManage) return;
+        selectedControlId = null;
+
+        form.reset();
+
+        document.getElementById(
+          "formTitle"
+        ).textContent = "Add Compliance Control";
+
+        formPanel.hidden = false;
+
+        formPanel.scrollIntoView({
+          behavior: "smooth"
+        });
+      });
+
+    // OPEN EDIT FORM
+
+    function editControl(control) {
+      if (!canManage) return;
+
+      selectedControlId = control.id;
+
+      document.getElementById(
+        "formTitle"
+      ).textContent = "Edit Compliance Control";
+
+      document.getElementById(
+        "controlName"
+      ).value = control.controlName ?? "";
+
+      document.getElementById(
+        "description"
+      ).value = control.description ?? "";
+
+      document.getElementById(
+        "ownerId"
+      ).value = control.ownerId ?? "";
+
+      document.getElementById(
+        "status"
+      ).value = control.status;
+
+      document.getElementById(
+        "reviewDate"
+      ).value = control.reviewDate ?? "";
+
+      formPanel.hidden = false;
+
+      formPanel.scrollIntoView({
+        behavior: "smooth"
+      });
+    }
+
+    // SAVE CONTROL
+
+    form.addEventListener("submit", async event => {
+
+      event.preventDefault();
+      if (!canManage) { showMessage("Access denied", true); return; }
+
+      const payload = {
+
+        controlName: document.getElementById(
+          "controlName"
+        ).value.trim(),
+
+        description: document.getElementById(
+          "description"
+        ).value.trim(),
+
+        ownerId: Number(
+          document.getElementById("ownerId").value
+        ),
+
+        status: document.getElementById(
+          "status"
+        ).value,
+
+        reviewDate: document.getElementById(
+          "reviewDate"
+        ).value
+      };
+
+      if (!payload.controlName || !payload.description) {
+
+        showMessage(
+          "Control name and description are required.",
+          true
+        );
+
+        return;
+      }
+
+      const isEditing = selectedControlId !== null;
+
+      const path = isEditing
+        ? "/api/compliance/" + selectedControlId
+        : "/api/compliance";
+
+      const method = isEditing ? "PUT" : "POST";
+
+      const saveButton = form.querySelector(
+        'button[type="submit"]'
+      );
+
+      saveButton.disabled = true;
+
+      try {
+
+        await apiRequest(path, {
+          method: method,
+          body: JSON.stringify(payload)
+        });
+
+        showMessage(
+          isEditing
+            ? "Compliance control updated successfully."
+            : "Compliance control created successfully."
+        );
+
+        form.reset();
+        formPanel.hidden = true;
+        selectedControlId = null;
+
+        await loadControls();
+
+      } catch (error) {
+
+        showMessage(error.message, true);
+
+      } finally {
+
+        saveButton.disabled = false;
+      }
+    });
+
+    // CANCEL FORM
+
+    document.getElementById("cancelButton")
+      .addEventListener("click", () => {
+
+        form.reset();
+        formPanel.hidden = true;
+        selectedControlId = null;
+      });
+
+    document.getElementById("logoutButton").addEventListener("click", () => {
+      clearSession();
+      window.location.replace("../index.html");
+    });
+
+    // AUTHENTICATION CHECK
+
+    if (!token || !["ADMIN", "MANAGER", "EMPLOYEE"].includes(role)) {
+      clearSession();
+
+      window.location.replace("../index.html");
+
+    } else {
+
+      applyRolePermissions();
+      loadControls();
+    }
+
+  </script>
+
+</body>
+</html>

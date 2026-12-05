@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERIMS | Mitigation Tasks</title>
+  <link rel="stylesheet" href="../css/style.css">
+
+  <link rel="stylesheet" href="../css/tasks.css">
+</head>
+
+<body><aside class="sidebar"><div class="logo">ERIMS</div><p class="brand-note">Enterprise Risk Management</p><nav><a href="dashboard.html">Overview</a><a href="risks.html">Risk Management</a><a href="incidents.html">Incident Management</a><a href="tasks.html" class="active" aria-current="page">Mitigation Tasks</a><a href="compliance.html">Compliance Management</a><a href="users.html">User Management</a><a href="audit.html">Audit Logs</a></nav><small>ERIMS Workspace</small></aside><div class="workspace"><div class="topbar"><span>Workspace / Mitigation Tasks</span><button id="logout" class="btn logout">Logout</button></div>
+  
+  <main class="container">
+
+    <header class="header">
+      <div>
+        <h1>Mitigation Task Management</h1>
+        <p>Assign, monitor and complete risk mitigation actions</p>
+      </div>
+
+      
+    </header>
+
+    <p id="message" class="message" role="status"></p>
+
+    <section class="stats"><div class="stat"><p>Total Tasks</p><strong class="blue" id="stat-total">--</strong></div><div class="stat"><p>Pending Tasks</p><strong class="yellow" id="stat-pending">--</strong></div><div class="stat"><p>In Progress</p><strong class="orange" id="stat-progress">--</strong></div><div class="stat"><p>Completed Tasks</p><strong class="green" id="stat-completed">--</strong></div><div class="stat"><p>Overdue Tasks</p><strong class="red" id="stat-overdue">--</strong></div></section>
+    <!-- TASK REGISTER -->
+
+    <section class="panel">
+      <div class="header">
+        <h2>Task Register</h2>
+
+        <button class="btn" id="showCreate">
+          + Create Task
+        </button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Task Title</th>
+              <th>Linked Risk</th>
+              <th>Assigned To</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Due Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody id="taskTable">
+            <tr>
+              <td colspan="8">Loading tasks...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CREATE TASK FORM -->
+
+    <section class="panel" id="createPanel" hidden>
+      <h2>Create Mitigation Task</h2>
+
+      <form id="taskForm" class="form-grid">
+
+        <div class="field full">
+          <label for="title">Task Title</label>
+          <input id="title" required>
+        </div>
+
+        <div class="field full">
+          <label for="description">Description</label>
+          <textarea id="description" required></textarea>
+        </div>
+
+        <div class="field">
+          <label for="riskId">Linked Risk ID</label>
+          <input id="riskId" type="number" min="1" required>
+        </div>
+
+        <div class="field">
+          <label for="assigneeId">Assignee User ID</label>
+          <input id="assigneeId" type="number" min="1" required>
+        </div>
+
+        <div class="field">
+          <label for="priority">Priority</label>
+
+          <select id="priority" required>
+            <option value="LOW">LOW</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="dueDate">Due Date</label>
+          <input id="dueDate" type="date" required>
+        </div>
+
+        <div class="field full">
+          <button class="btn btn-green" type="submit">
+            Save Task
+          </button>
+
+          <button class="btn btn-secondary"
+                  type="button" id="cancelCreate">
+            Cancel
+          </button>
+        </div>
+
+      </form>
+    </section>
+
+    <!-- UPDATE STATUS FORM -->
+
+    <section class="panel" id="statusPanel" hidden>
+      <h2 id="statusTitle">Update Task Status</h2>
+
+      <form id="statusForm" class="form-grid">
+
+        <div class="field">
+          <label for="newStatus">Task Status</label>
+
+          <select id="newStatus" required>
+            <option value="PENDING">PENDING</option>
+            <option value="IN_PROGRESS">IN_PROGRESS</option>
+            <option value="COMPLETED">COMPLETED</option>
+          </select>
+        </div>
+
+        <div class="field full">
+          <button class="btn btn-green" type="submit">
+            Save Status
+          </button>
+
+          <button class="btn btn-secondary"
+                  type="button" id="cancelStatus">
+            Cancel
+          </button>
+        </div>
+
+      </form>
+    </section>
+
+  </main></div>
+
+  <script>
+    const API_BASE = "http://localhost:8080";
+    const token = sessionStorage.getItem("erims_token");
+
+    const role = (sessionStorage.getItem("erims_role") || "").replace(/^ROLE_/, "").toUpperCase();
+    const username = sessionStorage.getItem("erims_name") || "User";
+    const canCreate = role === "ADMIN" || role === "MANAGER";
+    const nextStatus = { PENDING: "IN_PROGRESS", IN_PROGRESS: "COMPLETED" };
+    let selectedTaskId = null;
+    let selectedNextStatus = null;
+
+    function clearSession() {
+      ["erims_token", "erims_role", "erims_name"].forEach(key => sessionStorage.removeItem(key));
+    }
+
+    function applyRolePermissions() {
+      document.getElementById("showCreate").hidden = !canCreate;
+      if (!canCreate) document.getElementById("showCreate").style.display = "none";
+      if (role !== "ADMIN") {
+        document.querySelectorAll('.sidebar a[href="users.html"], .sidebar a[href="audit.html"]').forEach(link => link.remove());
+      }
+      const footer = document.querySelector(".sidebar small");
+      const name = document.createElement("span");
+      name.textContent = username;
+      name.style.display = "block";
+      const badge = document.createElement("span");
+      badge.textContent = role;
+      badge.className = "badge";
+      badge.style.display = "inline-block";
+      badge.style.marginTop = "6px";
+      badge.style.background = "#2563eb";
+      badge.style.color = "white";
+      footer.replaceChildren(name, badge);
+    }
+    document.getElementById("logout").addEventListener("click", () => {
+      clearSession();
+      window.location.replace("../index.html");
+    });
+    function isOverdue(task) {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+      return Boolean(task.dueDate && task.dueDate < today && task.status !== "COMPLETED");
+    }
+    function updateStats(tasks) {
+      const counts = {total:tasks.length, pending:tasks.filter(t=>t.status==="PENDING").length, progress:tasks.filter(t=>t.status==="IN_PROGRESS").length, completed:tasks.filter(t=>t.status==="COMPLETED").length, overdue:tasks.filter(isOverdue).length};
+      for (const [key,value] of Object.entries(counts)) document.getElementById("stat-"+key).textContent=value;
+    }
+
+    function showMessage(text, error = false) {
+      const element = document.getElementById("message");
+
+      element.textContent = text;
+      element.classList.toggle("error", error);
+    }
+
+    async function apiRequest(path, options = {}) {
+
+      const response = await fetch(API_BASE + path, {
+        ...options,
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/json",
+
+          ...(options.body
+            ? { "Content-Type": "application/json" }
+            : {})
+        }
+      });
+
+      if (response.status === 401) {
+        clearSession();
+        window.location.replace("../index.html");
+        throw new Error("Session expired");
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text();
+
+        throw new Error(
+          "HTTP " + response.status + ": " + errorText
+        );
+      }
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      const body = await response.text();
+
+      return body ? JSON.parse(body) : null;
+    }
+
+    function closePanels() {
+      document.getElementById("createPanel").hidden = true;
+      document.getElementById("statusPanel").hidden = true;
+
+      selectedTaskId = null;
+      selectedNextStatus = null;
+    }
+
+    function openPanel(id) {
+      if (id === "createPanel" && !canCreate) return;
+      document.getElementById("createPanel").hidden = true;
+      document.getElementById("statusPanel").hidden = true;
+
+      const panel = document.getElementById(id);
+
+      panel.hidden = false;
+
+      panel.scrollIntoView({
+        behavior: "smooth"
+      });
+    }
+
+    function addCell(row, value) {
+      const cell = row.insertCell();
+
+      cell.textContent = value ?? "-";
+
+      return cell;
+    }
+
+    function addBadge(row, value, allowedValues) {
+      const cell = row.insertCell();
+      const badge = document.createElement("span");
+
+      badge.className = "badge " +
+        (allowedValues.includes(value) ? value : "");
+
+      badge.textContent = value ?? "-";
+
+      cell.appendChild(badge);
+    }
+
+    // LOAD ALL TASKS
+
+    async function loadTasks() {
+
+      const tbody = document.getElementById("taskTable");
+
+      try {
+        const tasks = await apiRequest("/api/tasks");
+
+        if (!Array.isArray(tasks)) {
+          throw new Error("Unexpected task response format");
+        }
+
+        updateStats(tasks);
+        tbody.replaceChildren();
+
+        if (tasks.length === 0) {
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+
+          cell.colSpan = 8;
+          cell.textContent = "No mitigation tasks found.";
+
+          return;
+        }
+
+        tasks.forEach(task => {
+
+          const row = tbody.insertRow();
+
+          addCell(row, task.id);
+          addCell(row, task.title);
+
+          addCell(
+            row,
+            task.riskTitle ?? task.riskId
+          );
+
+          addCell(
+            row,
+            task.assigneeName ?? task.assigneeId
+          );
+
+          addBadge(
+            row,
+            task.priority,
+            ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+          );
+
+          addBadge(
+            row,
+            task.status,
+            ["PENDING", "IN_PROGRESS", "COMPLETED"]
+          );
+
+          const dueCell = addCell(row, task.dueDate);
+          if (isOverdue(task)) { dueCell.classList.add("red"); dueCell.textContent += " (Overdue)"; }
+
+          const actions = row.insertCell();
+          const allowedNext = nextStatus[task.status];
+          if (!allowedNext) {
+            actions.textContent = "View only";
+            return;
+          }
+
+          const button = document.createElement("button");
+
+          button.type = "button";
+          button.className = "btn";
+          button.textContent = "Update Status";
+
+          button.addEventListener("click", () => {
+
+            selectedTaskId = task.id;
+            selectedNextStatus = allowedNext;
+
+            document.getElementById(
+              "statusTitle"
+            ).textContent =
+              "Update Status: " + task.title;
+
+            const statusSelect = document.getElementById("newStatus");
+            statusSelect.replaceChildren(new Option(allowedNext, allowedNext));
+
+            openPanel("statusPanel");
+          });
+
+          actions.appendChild(button);
+        });
+
+      } catch (error) {
+
+        console.error(error);
+        document.querySelectorAll(".stat strong").forEach(el => el.textContent = "--");
+        showMessage(error.message, true);
+
+        tbody.replaceChildren();
+
+        const row = tbody.insertRow();
+        const cell = row.insertCell();
+
+        cell.colSpan = 8;
+        cell.textContent = "Unable to load tasks.";
+      }
+    }
+
+    // OPEN CREATE FORM
+
+    document.getElementById("showCreate")
+      .addEventListener("click", () => {
+
+        if (!canCreate) return;
+        selectedTaskId = null;
+        selectedNextStatus = null;
+        openPanel("createPanel");
+      });
+
+    // CREATE TASK
+
+    document.getElementById("taskForm")
+      .addEventListener("submit", async event => {
+
+        event.preventDefault();
+        if (!canCreate) {
+          showMessage("Access denied: you cannot create tasks.", true);
+          return;
+        }
+
+        const payload = {
+
+          riskId: Number(
+            document.getElementById("riskId").value
+          ),
+
+          assigneeId: Number(
+            document.getElementById("assigneeId").value
+          ),
+
+          title: document.getElementById(
+            "title"
+          ).value.trim(),
+
+          description: document.getElementById(
+            "description"
+          ).value.trim(),
+
+          priority: document.getElementById(
+            "priority"
+          ).value,
+
+          dueDate: document.getElementById(
+            "dueDate"
+          ).value
+        };
+
+        try {
+
+          await apiRequest("/api/tasks", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+
+          showMessage("Mitigation task created successfully.");
+
+          event.target.reset();
+          closePanels();
+
+          await loadTasks();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+    // UPDATE TASK STATUS
+
+    document.getElementById("statusForm")
+      .addEventListener("submit", async event => {
+
+        event.preventDefault();
+
+        if (selectedTaskId === null || !selectedNextStatus) return;
+
+        const taskId = selectedTaskId;
+
+        const payload = {
+          status: document.getElementById(
+            "newStatus"
+          ).value
+        };
+
+        if (payload.status !== selectedNextStatus) {
+          showMessage("Invalid status transition.", true);
+          return;
+        }
+
+        try {
+
+          await apiRequest(
+            "/api/tasks/" + taskId + "/status",
+            {
+              method: "PATCH",
+              body: JSON.stringify(payload)
+            }
+          );
+
+          showMessage("Task status updated successfully.");
+
+          closePanels();
+
+          await loadTasks();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+    document.getElementById("cancelCreate")
+      .addEventListener("click", closePanels);
+
+    document.getElementById("cancelStatus")
+      .addEventListener("click", closePanels);
+
+    // AUTHENTICATION CHECK
+
+    if (!token || !["ADMIN", "MANAGER", "EMPLOYEE"].includes(role)) {
+      clearSession();
+      window.location.replace("../index.html");
+    } else {
+      applyRolePermissions();
+      loadTasks();
+    }
+
+  </script>
+</body>
+</html>

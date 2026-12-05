@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ERIMS | Dashboard</title><link rel="stylesheet" href="../css/dashboard.css"></head>
+<body><aside class="sidebar"><div class="brand">ERIMS</div><p class="brand-sub">Enterprise Risk Management</p><nav aria-label="Main navigation"><a href="dashboard.html" aria-current="page">Overview</a><a href="risks.html">Risk Management</a><a href="incidents.html">Incident Management</a><a href="tasks.html">Mitigation Tasks</a><a href="compliance.html">Compliance Management</a><a href="users.html">User Management</a><a href="audit.html">Audit Logs</a></nav><div class="sidebar-footer">ERIMS Workspace</div></aside>
+<main class="dashboard"><header class="topbar"><span>Workspace / Dashboard</span><button class="logout-btn" onclick="logout()">Logout</button></header><div class="content"><h1>Overview</h1><p class="intro">Monitor your organization's risk and compliance posture.</p><p id="errorMessage" role="alert"></p><section class="stats-grid" aria-label="Summary statistics"><article class="stat-card"><h3>Total Risks</h3><div class="value blue" id="totalRisks">--</div></article><article class="stat-card"><h3>Critical Risks</h3><div class="value red" id="criticalRisks">--</div></article><article class="stat-card"><h3>Open Incidents</h3><div class="value yellow" id="openIncidents">--</div></article><article class="stat-card"><h3>Pending Tasks</h3><div class="value yellow" id="pendingTasks">--</div></article><article class="stat-card"><h3>Completed Tasks</h3><div class="value green" id="completedTasks">--</div></article><article class="stat-card"><h3>Compliant Controls</h3><div class="value green" id="compliantControls">--</div></article></section>
+<div class="overview-grid"><section class="panel"><h2>Risk Heat Map</h2><p>Risk distribution by likelihood and impact</p><div class="heat-layout"><span class="axis-y">Likelihood</span><div class="heat-labels vertical"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div><div class="heat-main"><div id="riskHeatmap"></div><div class="heat-labels horizontal"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div><div class="axis-x">Impact</div></div></div><div class="legend"><span><i class="heat-low"></i>Low</span><span><i class="heat-medium"></i>Medium</span><span><i class="heat-high"></i>High</span><span><i class="heat-critical"></i>Critical</span></div></section>
+<section class="panel"><h2>Recent Activities</h2><p>Latest actions performed in the system</p><div class="table-wrapper"><table class="activity-table"><thead><tr><th>User</th><th>Module</th><th>Action</th><th>Details</th></tr></thead><tbody id="activityTableBody"><tr><td colspan="4">Loading activities...</td></tr></tbody></table></div></section></div></div></main><script>
+    const API_BASE = "http://localhost:8080";
+    const token = sessionStorage.getItem("erims_token");
+    
+async function loadHeatmap() {
+  const container = document.getElementById("riskHeatmap");
+
+  if (!container) return;
+
+  try {
+    const response = await fetch(
+      API_BASE + "/api/dashboard/heatmap",
+      {
+        method: "GET",
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/json"
+        }
+      }
+    );
+
+    if (response.status === 401) {
+      logout();
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error("Heat map HTTP " + response.status);
+    }
+
+    const matrix = await response.json();
+
+    if (
+      !Array.isArray(matrix) ||
+      matrix.length !== 5 ||
+      !matrix.every(row =>
+        Array.isArray(row) && row.length === 5
+      )
+    ) {
+      throw new Error("Invalid heat map data");
+    }
+
+    container.innerHTML = "";
+
+    // Assumes rows and columns run from 1 to 5.
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        const score = (row + 1) * (col + 1);
+        const count = matrix[row][col];
+
+        const cell = document.createElement("div");
+        cell.classList.add("heat-cell");
+
+        if (score >= 20) {
+          cell.classList.add("heat-critical");
+        } else if (score >= 12) {
+          cell.classList.add("heat-high");
+        } else if (score >= 5) {
+          cell.classList.add("heat-medium");
+        } else {
+          cell.classList.add("heat-low");
+        }
+
+        cell.textContent = count;
+        cell.title =
+          `Likelihood: ${row + 1}, ` +
+          `Impact: ${col + 1}, ` +
+          `Risks: ${count}`;
+
+        container.appendChild(cell);
+      }
+    }
+
+  } catch (error) {
+    console.error("Heat map error:", error);
+    container.textContent =
+      "Unable to load risk heat map.";
+  }
+}
+
+   if (!token) {
+  window.location.replace("../index.html");
+} else {
+  loadDashboard();
+  loadHeatmap();
+}
+
+    function logout() {
+  sessionStorage.removeItem("erims_token");
+  sessionStorage.removeItem("erims_role");
+  sessionStorage.removeItem("erims_name");
+
+  window.location.replace("../index.html");
+}
+
+    async function loadDashboard() {
+      try {
+        const response = await fetch(
+          API_BASE + "/api/dashboard/summary",
+          {
+            method: "GET",
+            headers: {
+              "Authorization": "Bearer " + token,
+              "Accept": "application/json"
+            }
+          }
+        );
+
+        if (response.status === 401) {
+          logout();
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            "Dashboard request failed: HTTP " +
+            response.status
+          );
+        }
+
+        const data = await response.json();
+
+        const fields = [
+          "totalRisks",
+          "criticalRisks",
+          "openIncidents",
+          "pendingTasks",
+          "completedTasks",
+          "compliantControls"
+        ];
+
+        fields.forEach(field => {
+          document.getElementById(field).textContent =
+            data[field] ?? 0;
+        });
+
+const activityBody =
+  document.getElementById("activityTableBody");
+
+activityBody.innerHTML = "";
+
+const activities = Array.isArray(data.recentActivities)
+  ? data.recentActivities
+  : [];
+
+if (activities.length === 0) {
+  const row = activityBody.insertRow();
+  const cell = row.insertCell();
+  cell.colSpan = 4;
+  cell.textContent = "No recent activities found.";
+} else {
+  activities.forEach(activity => {
+    const row = activityBody.insertRow();
+
+    [
+      activity.username ?? "-",
+      activity.module ?? "-",
+      activity.action ?? "-",
+      activity.details ?? "-"
+    ].forEach(value => {
+      const cell = row.insertCell();
+      cell.textContent = value;
+    });
+  });
+}
+
+
+      
+
+      
+} catch (error) {
+  console.error("Dashboard error:", error);
+
+  document.getElementById("errorMessage").textContent =
+    "Unable to load dashboard: " + error.message;
+}
+
+    }
+  </script>
+  <script src="../js/layout.js"></script>
+  </body></html>
+  

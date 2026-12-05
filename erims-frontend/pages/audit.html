@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERIMS | Audit Logs</title>
+
+  <link rel="stylesheet" href="../css/style.css">
+
+  <link rel="stylesheet" href="../css/audit.css">
+</head>
+
+<body>
+
+  <aside class="sidebar">
+    <div class="logo">ERIMS</div>
+    <p class="brand-caption">Enterprise Risk Management</p>
+    <nav>
+      <a href="dashboard.html">Overview</a>
+      <a href="risks.html">Risk Management</a>
+      <a href="incidents.html">Incident Management</a>
+      <a href="tasks.html">Mitigation Tasks</a>
+      <a href="compliance.html">Compliance Management</a>
+      <a href="users.html">User Management</a>
+      <a href="audit.html" class="active" aria-current="page">Audit Logs</a>
+    </nav>
+    <div class="sidebar-footer">ERIMS Workspace</div>
+  </aside>
+  <div class="workspace">
+    <div class="topbar"><span>Workspace / Audit Logs</span><button type="button" id="logoutButton">Logout</button></div>
+    <main class="container">
+
+  <header class="header">
+    <div>
+      <h1>Audit Log Management</h1>
+      <p class="subtitle">
+        Monitor system activities and maintain accountability
+      </p>
+    </div>
+  </header>
+
+  <p id="message" role="alert"></p>
+
+  <section class="stats-grid">
+
+    <div class="stat-card">
+      <h3>Loaded Activities</h3>
+      <div class="value" id="totalLogs">--</div>
+    </div>
+
+    <div class="stat-card">
+      <h3>Authentication Events</h3>
+      <div class="value" id="authLogs">--</div>
+    </div>
+
+    <div class="stat-card">
+      <h3>User Activities</h3>
+      <div class="value" id="userLogs">--</div>
+    </div>
+
+    <div class="stat-card">
+      <h3>Other Activities</h3>
+      <div class="value" id="otherLogs">--</div>
+    </div>
+
+  </section>
+
+  <section class="panel">
+
+    <h2>Filter Audit Logs</h2>
+
+    <div class="filter-grid">
+
+      <div>
+        <label for="userId">User ID</label>
+        <input type="number" id="userId"
+               min="1" placeholder="All users">
+      </div>
+
+      <div>
+        <label for="module">Module</label>
+        <select id="module">
+          <option value="">All Modules</option>
+          <option value="AUTH">Authentication</option>
+          <option value="USER">User Management</option>
+          <option value="RISK">Risk Management</option>
+          <option value="INCIDENT">Incident Management</option>
+          <option value="TASK">Mitigation Tasks</option>
+          <option value="COMPLIANCE">Compliance</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="fromDate">From Date</label>
+        <input type="date" id="fromDate">
+      </div>
+
+      <div>
+        <label for="toDate">To Date</label>
+        <input type="date" id="toDate">
+      </div>
+
+      <div>
+        <label for="limit">Record Limit</label>
+        <select id="limit">
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100" selected>100</option>
+        </select>
+      </div>
+
+    </div>
+
+    <div class="button-group">
+      <button class="btn" onclick="loadLogs()">
+        Apply Filters
+      </button>
+
+      <button class="btn btn-secondary"
+              onclick="resetFilters()">
+        Reset Filters
+      </button>
+
+      <button class="btn btn-green"
+              id="exportBtn"
+              onclick="exportCSV()" disabled>
+        Export CSV
+      </button>
+    </div>
+
+  </section>
+
+  <section class="panel">
+
+    <h2>Activity History</h2>
+
+    <input type="search"
+           id="searchInput"
+           class="search-box"
+           placeholder="Search activities..."
+           oninput="searchLogs()">
+
+    <p id="recordCount"></p>
+
+    <div class="table-wrapper">
+
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>User</th>
+            <th>Module</th>
+            <th>Action</th>
+            <th>Details</th>
+            <th>Date & Time</th>
+          </tr>
+        </thead>
+
+        <tbody id="auditTableBody">
+          <tr>
+            <td colspan="6">Loading audit logs...</td>
+          </tr>
+        </tbody>
+
+      </table>
+
+    </div>
+
+  </section>
+
+</main>
+  </div>
+
+<script>
+
+  const API_BASE = "http://localhost:8080";
+  const token = sessionStorage.getItem("erims_token");
+
+  let allLogs = [];
+  let visibleLogs = [];
+  let requestVersion = 0;
+
+  function showMessage(text, success = false) {
+    const message = document.getElementById("message");
+    message.textContent = text;
+    message.style.color = success
+      ? "#4ade80"
+      : "#f87171";
+  }
+
+  async function loadLogs() {
+
+    const params = new URLSearchParams();
+
+    const userId = document.getElementById("userId").value;
+    const module = document.getElementById("module").value;
+    const from = document.getElementById("fromDate").value;
+    const to = document.getElementById("toDate").value;
+    const limit = document.getElementById("limit").value;
+
+    if (from && to && from > to) {
+      showMessage("From Date cannot be after To Date.");
+      return;
+    }
+
+    if (userId && (!Number.isInteger(Number(userId))
+        || Number(userId) < 1)) {
+      showMessage("Enter a valid User ID.");
+      return;
+    }
+
+    if (userId) params.set("userId", userId);
+    if (module) params.set("module", module);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+
+    params.set("limit", limit);
+
+    const version = ++requestVersion;
+
+    allLogs = [];
+    visibleLogs = [];
+    updateStats();
+    renderLogs([]);
+    showMessage("");
+
+    try {
+
+      const response = await fetch(
+        API_BASE + "/api/audit-logs?" + params.toString(),
+        {
+          method: "GET",
+          headers: {
+            "Authorization": "Bearer " + token,
+            "Accept": "application/json"
+          }
+        }
+      );
+
+      if (version !== requestVersion) return;
+
+      if (response.status === 401) {
+        sessionStorage.removeItem("erims_token");
+        window.location.replace("../index.html");
+        return;
+      }
+
+      if (response.status === 403) {
+        throw new Error(
+          "Access denied. You do not have permission to view audit logs."
+        );
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to load audit logs. HTTP " + response.status
+        );
+      }
+
+      const data = await response.json();
+
+      if (version !== requestVersion) return;
+
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid audit log response.");
+      }
+
+      allLogs = data;
+
+      updateStats();
+      searchLogs();
+
+      showMessage("Audit logs loaded successfully.", true);
+
+    } catch (error) {
+
+      if (version !== requestVersion) return;
+
+      console.error(error);
+      showMessage(error.message);
+
+      allLogs = [];
+      visibleLogs = [];
+      updateStats();
+      renderLogs([]);
+
+    }
+  }
+
+  function updateStats() {
+
+    const auth = allLogs.filter(
+      log => log.module === "AUTH"
+    ).length;
+
+    const users = allLogs.filter(
+      log => log.module === "USER"
+    ).length;
+
+    document.getElementById("totalLogs").textContent =
+      allLogs.length;
+
+    document.getElementById("authLogs").textContent =
+      auth;
+
+    document.getElementById("userLogs").textContent =
+      users;
+
+    document.getElementById("otherLogs").textContent =
+      allLogs.length - auth - users;
+  }
+
+  function formatDate(timestamp) {
+
+    if (!timestamp) return "-";
+
+    const date = new Date(timestamp);
+
+    if (Number.isNaN(date.getTime())) return "-";
+
+    return date.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true
+    }) + " IST";
+  }
+
+  function renderLogs(logs) {
+
+    visibleLogs = logs;
+
+    const tbody = document.getElementById("auditTableBody");
+    tbody.innerHTML = "";
+
+    document.getElementById("recordCount").textContent =
+      "Showing " + logs.length + " of "
+      + allLogs.length + " loaded records";
+
+    document.getElementById("exportBtn").disabled =
+      logs.length === 0;
+
+    if (logs.length === 0) {
+
+      const row = tbody.insertRow();
+      const cell = row.insertCell();
+
+      cell.colSpan = 6;
+      cell.textContent = "No audit records to display.";
+
+      return;
+    }
+
+    logs.forEach(log => {
+
+      const row = tbody.insertRow();
+
+      row.insertCell().textContent = log.id ?? "-";
+      row.insertCell().textContent = log.username ?? "-";
+
+      const moduleCell = row.insertCell();
+      const badge = document.createElement("span");
+
+      badge.classList.add("module-badge");
+
+      const modules = [
+        "AUTH", "USER", "RISK",
+        "INCIDENT", "TASK", "COMPLIANCE"
+      ];
+
+      if (modules.includes(log.module)) {
+        badge.classList.add(log.module);
+      }
+
+      badge.textContent = log.module ?? "-";
+      moduleCell.appendChild(badge);
+
+      row.insertCell().textContent = log.action ?? "-";
+      row.insertCell().textContent = log.details ?? "-";
+      row.insertCell().textContent = formatDate(log.timestamp);
+
+    });
+  }
+
+  function searchLogs() {
+
+    const query = document.getElementById("searchInput")
+      .value.toLowerCase().trim();
+
+    const filtered = allLogs.filter(log =>
+      [
+        log.id,
+        log.userId,
+        log.username,
+        log.module,
+        log.action,
+        log.details,
+        formatDate(log.timestamp)
+      ].some(value =>
+        String(value ?? "").toLowerCase().includes(query)
+      )
+    );
+
+    renderLogs(filtered);
+  }
+
+  function resetFilters() {
+
+    document.getElementById("userId").value = "";
+    document.getElementById("module").value = "";
+    document.getElementById("fromDate").value = "";
+    document.getElementById("toDate").value = "";
+    document.getElementById("limit").value = "100";
+    document.getElementById("searchInput").value = "";
+
+    loadLogs();
+  }
+
+  function exportCSV() {
+
+    if (visibleLogs.length === 0) {
+      showMessage("No records available to export.");
+      return;
+    }
+
+    const headers = [
+      "ID", "User ID", "Username", "Module",
+      "Action", "Details", "Timestamp (IST)"
+    ];
+
+    function escapeCSV(value) {
+
+      let text = String(value ?? "");
+
+      // Prevent spreadsheet formula injection.
+      if (/^[\s]*[=+\-@]|^[\t\r\n]/.test(text)) {
+        text = "'" + text;
+      }
+
+      return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    const rows = visibleLogs.map(log => [
+      log.id,
+      log.userId,
+      log.username,
+      log.module,
+      log.action,
+      log.details,
+      formatDate(log.timestamp)
+    ]);
+
+    const csv = [headers, ...rows]
+      .map(row => row.map(escapeCSV).join(","))
+      .join("\r\n");
+
+    const blob = new Blob(
+      ["\uFEFF" + csv],
+      { type: "text/csv;charset=utf-8;" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ERIMS_Audit_Logs.csv";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    showMessage("Audit log CSV generated.", true);
+  }
+
+  document.getElementById("logoutButton").addEventListener("click", () => {
+    sessionStorage.removeItem("erims_token");
+    window.location.replace("../index.html");
+  });
+
+  if (!token) {
+    window.location.replace("../index.html");
+  } else {
+    loadLogs();
+  }
+
+</script>
+
+</body>
+</html>

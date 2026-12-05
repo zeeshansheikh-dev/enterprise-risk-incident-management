@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERIMS | Incident Management</title>
+  <link rel="stylesheet" href="../css/style.css">
+
+  <link rel="stylesheet" href="../css/incidents.css">
+</head>
+
+<body><aside class="sidebar"><div class="logo">ERIMS</div><p class="brand-note">Enterprise Risk Management</p><nav><a href="dashboard.html">Overview</a><a href="risks.html">Risk Management</a><a href="incidents.html" class="active" aria-current="page">Incident Management</a><a href="tasks.html">Mitigation Tasks</a><a href="compliance.html">Compliance Management</a><a href="users.html">User Management</a><a href="audit.html">Audit Logs</a></nav><small>ERIMS Workspace</small></aside><div class="workspace"><div class="topbar"><span>Workspace / Incident Management</span><button id="logout" class="btn logout">Logout</button></div>
+  <main class="container">
+
+    <header class="header">
+      <div>
+        <h1>Incident Management</h1>
+        <p>Report, investigate and resolve incidents</p>
+      </div>
+
+      
+    </header>
+
+    <p id="message" class="message" role="status"></p>
+
+    <section class="stats"><div class="stat"><p>Total Incidents</p><strong class="blue" id="stat-total">--</strong></div><div class="stat"><p>Open</p><strong class="yellow" id="stat-open">--</strong></div><div class="stat"><p>Investigating</p><strong class="orange" id="stat-investigating">--</strong></div><div class="stat"><p>Resolved / Closed</p><strong class="green" id="stat-resolved">--</strong></div><div class="stat"><p>Critical Severity</p><strong class="red" id="stat-critical">--</strong></div></section>
+    <!-- INCIDENT REGISTER -->
+    <section class="panel">
+      <div class="header">
+        <h2>Incident Register</h2>
+        <button class="btn" id="showCreate">
+          + Report Incident
+        </button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Incident Title</th>
+              <th>Category</th>
+              <th>Severity</th>
+              <th>Status</th>
+              <th>Reported By</th>
+              <th>Investigator</th>
+              <th>Linked Risk</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody id="incidentTable">
+            <tr>
+              <td colspan="9">Loading incidents...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CREATE INCIDENT -->
+    <section class="panel" id="createPanel" hidden>
+      <h2>Report New Incident</h2>
+
+      <form id="incidentForm" class="form-grid">
+
+        <div class="field">
+          <label for="title">Incident Title</label>
+          <input id="title" required>
+        </div>
+
+        <div class="field">
+          <label for="category">Category</label>
+          <input id="category"
+                 placeholder="TECHNICAL" required>
+        </div>
+
+        <div class="field full">
+          <label for="description">Description</label>
+          <textarea id="description" required></textarea>
+        </div>
+
+        <div class="field">
+          <label for="severity">Severity</label>
+          <select id="severity" required>
+            <option value="LOW">LOW</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="HIGH">HIGH</option>
+            <option value="CRITICAL">CRITICAL</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="linkedRiskId">
+            Linked Risk ID (optional)
+          </label>
+          <input id="linkedRiskId" type="number" min="1">
+        </div>
+
+        <div class="field full">
+          <button class="btn btn-green" type="submit">
+            Submit Incident
+          </button>
+          <button class="btn btn-secondary"
+                  type="button" id="cancelCreate">
+            Cancel
+          </button>
+        </div>
+
+      </form>
+    </section>
+
+    <!-- ASSIGN INVESTIGATOR -->
+    <section class="panel" id="investigatorPanel" hidden>
+      <h2 id="investigatorTitle">Assign Investigator</h2>
+
+      <form id="investigatorForm" class="form-grid">
+        <div class="field">
+          <label for="investigatorId">Investigator User ID</label>
+          <input id="investigatorId"
+                 type="number" min="1" required>
+        </div>
+
+        <div class="field full">
+          <button class="btn" type="submit">
+            Assign Investigator
+          </button>
+          <button class="btn btn-secondary"
+                  type="button" id="cancelInvestigator">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- UPDATE STATUS -->
+    <section class="panel" id="statusPanel" hidden>
+      <h2 id="statusTitle">Update Incident Status</h2>
+
+      <form id="statusForm" class="form-grid">
+
+        <div class="field">
+          <label for="newStatus">Incident Status</label>
+          <select id="newStatus" required>
+  <option value="OPEN">OPEN</option>
+  <option value="INVESTIGATING">INVESTIGATING</option>
+  <option value="RESOLVED">RESOLVED</option>
+  <option value="CLOSED">CLOSED</option>
+</select>
+        </div>
+
+        <div class="field full">
+          <label for="correctiveAction">
+            Corrective Action
+          </label>
+          <textarea id="correctiveAction"></textarea>
+        </div>
+
+        <div class="field full">
+          <label for="resolutionNotes">
+            Resolution Notes
+          </label>
+          <textarea id="resolutionNotes"></textarea>
+        </div>
+
+        <div class="field full">
+          <button class="btn btn-green" type="submit">
+            Update Status
+          </button>
+          <button class="btn btn-secondary"
+                  type="button" id="cancelStatus">
+            Cancel
+          </button>
+        </div>
+
+      </form>
+    </section>
+
+  </main></div>
+
+  <script>
+   const API_BASE = "http://localhost:8080";
+const token = sessionStorage.getItem("erims_token");
+const role = sessionStorage.getItem("erims_role");
+const username = sessionStorage.getItem("erims_name");
+
+const isAdmin = role === "ROLE_ADMIN";
+const isManager = role === "ROLE_MANAGER";
+const isEmployee = role === "ROLE_EMPLOYEE";
+
+const canAssign = isAdmin || isManager;
+if (isEmployee) {
+  document.querySelector(
+    '#newStatus option[value="CLOSED"]'
+  )?.remove();
+}
+
+    if (!isAdmin) {
+      document.querySelector('nav a[href="users.html"]')?.remove();
+      document.querySelector('nav a[href="audit.html"]')?.remove();
+    }
+
+    const footer = document.querySelector(".sidebar small");
+    if (footer) {
+      footer.replaceChildren();
+      const nameElement = document.createElement("span");
+      nameElement.textContent = username || "User";
+      nameElement.style.cssText = "display:block;color:#e2e8f0;font-size:15px;font-weight:600";
+      const roleElement = document.createElement("span");
+      roleElement.textContent = role ? role.replace("ROLE_", "") : "UNKNOWN";
+      roleElement.style.cssText = "display:inline-block;margin-top:8px;padding:5px 10px;background:#1e3a8a;color:#93c5fd;border-radius:5px;font-size:11px;font-weight:700";
+      footer.append(nameElement, roleElement);
+    }
+
+    let selectedIncidentId = null;
+    document.getElementById("logout").addEventListener("click", () => {
+      sessionStorage.removeItem("erims_token");
+sessionStorage.removeItem("erims_role");
+sessionStorage.removeItem("erims_name");
+      window.location.replace("../index.html");
+    });
+    function updateStats(incidents) {
+      const counts = {
+        total: incidents.length,
+        open: incidents.filter(i => i.status === "OPEN").length,
+        investigating: incidents.filter(i => i.status === "INVESTIGATING").length,
+        resolved: incidents.filter(i => ["RESOLVED", "CLOSED"].includes(i.status)).length,
+        critical: incidents.filter(i => i.severity === "CRITICAL").length
+      };
+      Object.entries(counts).forEach(([key, value]) => {
+        document.getElementById("stat-" + key).textContent = value;
+      });
+    }
+
+    if (!token) {
+      window.location.replace("../index.html");
+    } else {
+      loadIncidents();
+    }
+
+    function showMessage(text, error = false) {
+      const el = document.getElementById("message");
+      el.textContent = text;
+      el.classList.toggle("error", error);
+    }
+
+    async function apiRequest(path, options = {}) {
+      const response = await fetch(API_BASE + path, {
+        ...options,
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/json",
+          ...(options.body
+            ? { "Content-Type": "application/json" }
+            : {})
+        }
+      });
+
+      if (response.status === 401) {
+        sessionStorage.removeItem("erims_token");
+sessionStorage.removeItem("erims_role");
+sessionStorage.removeItem("erims_name");
+        window.location.replace("../index.html");
+        throw new Error("Session expired");
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          "HTTP " + response.status + ": " + errorText
+        );
+      }
+
+      if (response.status === 204) return null;
+
+      const body = await response.text();
+      return body ? JSON.parse(body) : null;
+    }
+
+    function closePanels() {
+      document.getElementById("createPanel").hidden = true;
+      document.getElementById("investigatorPanel").hidden = true;
+      document.getElementById("statusPanel").hidden = true;
+      selectedIncidentId = null;
+    }
+
+    function openPanel(id) {
+      if (id === "investigatorPanel" && !canAssign) return;
+      document.getElementById("createPanel").hidden = true;
+      document.getElementById("investigatorPanel").hidden = true;
+      document.getElementById("statusPanel").hidden = true;
+
+      const panel = document.getElementById(id);
+      panel.hidden = false;
+      panel.scrollIntoView({ behavior: "smooth" });
+    }
+
+    function addCell(row, value) {
+      const cell = row.insertCell();
+      cell.textContent = value ?? "-";
+      return cell;
+    }
+
+    function addButton(parent, label, className, callback) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener("click", callback);
+      parent.appendChild(button);
+    }
+
+    async function loadIncidents() {
+      const tbody = document.getElementById("incidentTable");
+
+      try {
+        const incidents = await apiRequest("/api/incidents");
+
+        tbody.replaceChildren();
+
+        if (!Array.isArray(incidents)) {
+          throw new Error("Unexpected incident response format");
+        }
+
+        updateStats(incidents);
+        if (incidents.length === 0) {
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+          cell.colSpan = 9;
+          cell.textContent = "No incidents reported.";
+          return;
+        }
+
+        incidents.forEach(incident => {
+          const row = tbody.insertRow();
+
+          addCell(row, incident.id);
+          addCell(row, incident.title);
+          addCell(row, incident.category);
+
+          const severityCell = row.insertCell();
+          const badge = document.createElement("span");
+
+          const allowedSeverities =
+            ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+
+          badge.className = "badge " +
+            (allowedSeverities.includes(incident.severity)
+              ? incident.severity : "");
+
+          badge.textContent = incident.severity ?? "-";
+          severityCell.appendChild(badge);
+
+          const statusCell = row.insertCell();
+          const statusBadge = document.createElement("span");
+          statusBadge.className = "badge status-" + (["OPEN", "INVESTIGATING", "RESOLVED", "CLOSED"].includes(incident.status) ? incident.status : "unknown");
+          statusBadge.textContent = incident.status ?? "-";
+          statusCell.appendChild(statusBadge);
+          addCell(row, incident.reportedByName);
+          addCell(row, incident.assignedToName ?? "Unassigned");
+          addCell(row, incident.linkedRiskId ?? "-");
+
+          const actions = row.insertCell();
+
+          if (canAssign && ["OPEN", "INVESTIGATING"].includes(incident.status)) {
+  addButton(
+    actions,
+    "Assign",
+    "btn",
+    () => {
+      selectedIncidentId = incident.id;
+
+      document.getElementById(
+        "investigatorTitle"
+      ).textContent =
+        "Assign Investigator: " + incident.title;
+
+      document.getElementById(
+        "investigatorId"
+      ).value = incident.assignedToId ?? "";
+
+      openPanel("investigatorPanel");
+    }
+  );
+}
+const canUpdateStatus =
+  isAdmin ||
+  isManager ||
+  (
+    isEmployee &&
+    Boolean(username) && incident.assignedToName === username
+  );
+
+if (canUpdateStatus && incident.status !== "CLOSED" && !(isEmployee && incident.status === "RESOLVED")) {
+          addButton(
+            actions,
+            "Update Status",
+            "btn btn-secondary",
+            () => {
+              selectedIncidentId = incident.id;
+
+              document.getElementById(
+                "statusTitle"
+              ).textContent =
+                "Update Status: " + incident.title;
+
+              document.getElementById(
+                "newStatus"
+              ).value = incident.status ?? "OPEN";
+
+              document.getElementById(
+                "correctiveAction"
+              ).value = incident.correctiveAction ?? "";
+
+              document.getElementById(
+                "resolutionNotes"
+              ).value = incident.resolutionNotes ?? "";
+
+                           openPanel("statusPanel");
+            }
+          );
+        } else if (!actions.hasChildNodes()) {
+          actions.textContent = "View only";
+        }
+
+        });
+
+      } catch (error) {
+        document.querySelectorAll(".stat strong").forEach(el => el.textContent = "--");
+        console.error(error);
+        showMessage(error.message, true);
+
+        tbody.replaceChildren();
+        const row = tbody.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 9;
+        cell.textContent = "Unable to load incidents.";
+      }
+    }
+
+    // OPEN CREATE FORM
+    document.getElementById("showCreate")
+      .addEventListener("click", () => {
+        selectedIncidentId = null;
+        openPanel("createPanel");
+      });
+
+    // CREATE INCIDENT
+    document.getElementById("incidentForm")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const linkedRisk = document.getElementById(
+          "linkedRiskId"
+        ).value.trim();
+
+        const payload = {
+          title: document.getElementById("title").value.trim(),
+          description: document.getElementById(
+            "description"
+          ).value.trim(),
+          category: document.getElementById(
+            "category"
+          ).value.trim().toUpperCase(),
+          severity: document.getElementById("severity").value,
+          linkedRiskId: linkedRisk
+            ? Number(linkedRisk) : null
+        };
+
+        try {
+          await apiRequest("/api/incidents", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+
+          showMessage("Incident reported successfully.");
+          event.target.reset();
+          closePanels();
+          await loadIncidents();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+    // ASSIGN INVESTIGATOR
+    document.getElementById("investigatorForm")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!canAssign) return;
+
+        if (selectedIncidentId === null) return;
+
+        const incidentId = selectedIncidentId;
+        const investigatorId = Number(
+          document.getElementById("investigatorId").value
+        );
+
+        try {
+          await apiRequest(
+            "/api/incidents/" + incidentId + "/investigator",
+            {
+              method: "PATCH",
+              body: JSON.stringify({ investigatorId })
+            }
+          );
+
+          showMessage("Investigator assigned successfully.");
+          closePanels();
+          await loadIncidents();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+    // UPDATE INCIDENT STATUS
+    document.getElementById("statusForm")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
+
+        if (selectedIncidentId === null) return;
+
+        const incidentId = selectedIncidentId;
+
+        const payload = {
+          status: document.getElementById(
+            "newStatus"
+          ).value.trim().toUpperCase(),
+
+          correctiveAction: document.getElementById(
+            "correctiveAction"
+          ).value.trim(),
+
+          resolutionNotes: document.getElementById(
+            "resolutionNotes"
+          ).value.trim()
+        };
+
+        try {
+          await apiRequest(
+            "/api/incidents/" + incidentId + "/status",
+            {
+              method: "PATCH",
+              body: JSON.stringify(payload)
+            }
+          );
+
+          showMessage("Incident status updated successfully.");
+          closePanels();
+          await loadIncidents();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+    document.getElementById("cancelCreate")
+      .addEventListener("click", closePanels);
+
+    document.getElementById("cancelInvestigator")
+      .addEventListener("click", closePanels);
+
+    document.getElementById("cancelStatus")
+      .addEventListener("click", closePanels);
+  </script>
+</body>
+</html>

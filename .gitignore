@@ -1,0 +1,68 @@
+# ==========================================
+# ERIMS - Git Ignore Configuration
+# ==========================================
+
+# Maven build files
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+application-local.yaml
+application-secret.properties
+secrets.properties
+secrets/
+*.pem
+*.key
+*.jks
+*.p12
+
+# IDE configuration
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# Application logs
+*.log
+logs/
+
+# Frontend dependencies and generated files
+node_modules/
+dist/
+build/
+.cache/
+
+# Database backups
+*.dump
+*.sql.gz
+database-backups/
+
+# Backup files and folders
+*-backup*/
+*.bak
+*.zip
+*.rar
+*.7z
+
+# Temporary files
+*.tmp
+*.swp
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Test coverage
+coverage/

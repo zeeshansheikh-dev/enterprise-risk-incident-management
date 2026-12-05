@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERIMS | User Management</title>
+  <link rel="stylesheet" href="../css/style.css">
+
+  <link rel="stylesheet" href="../css/users.css">
+</head>
+
+<body>
+
+  <aside class="sidebar">
+    <div class="logo">ERIMS</div>
+    <p class="brand-caption">Enterprise Risk Management</p>
+    <nav>
+      <a href="dashboard.html">Overview</a>
+      <a href="risks.html">Risk Management</a>
+      <a href="incidents.html">Incident Management</a>
+      <a href="tasks.html">Mitigation Tasks</a>
+      <a href="compliance.html">Compliance Management</a>
+      <a href="users.html" class="active" aria-current="page">User Management</a>
+      <a href="audit.html">Audit Logs</a>
+    </nav>
+    <div class="sidebar-footer">ERIMS Workspace</div>
+  </aside>
+  <div class="workspace">
+    <div class="topbar"><span>Workspace / User Management</span><button type="button" id="logoutButton">Logout</button></div>
+    <main class="container">
+
+    <header class="header">
+      <div>
+        <h1>User Management</h1>
+        <p>Manage user accounts, roles and access permissions</p>
+      </div>
+    </header>
+
+    <p id="message" class="message" role="status"></p>
+
+    <!-- USER STATISTICS -->
+
+    <section class="stats-grid">
+
+      <div class="stat-card">
+        <h3>Total Users</h3>
+        <div class="value blue" id="totalUsers">--</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Active Users</h3>
+        <div class="value green" id="activeUsers">--</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Inactive Users</h3>
+        <div class="value red" id="inactiveUsers">--</div>
+      </div>
+
+      <div class="stat-card">
+        <h3>Administrators</h3>
+        <div class="value blue" id="adminUsers">--</div>
+      </div>
+
+    </section>
+
+    <!-- USER REGISTER -->
+
+    <section class="panel">
+
+      <div class="header">
+        <h2>User Register</h2>
+
+        <button class="btn" id="createButton">
+          + Add User
+        </button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Created Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody id="userTable">
+            <tr>
+              <td colspan="7">Loading users...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </section>
+
+    <!-- CREATE USER FORM -->
+
+    <section class="panel" id="createPanel" hidden>
+
+      <h2>Create New User</h2>
+
+      <form id="userForm" class="form-grid">
+
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" required>
+        </div>
+
+        <div class="field">
+          <label for="email">Email Address</label>
+          <input id="email" type="email" required>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password"
+                 type="password"
+                 minlength="8"
+                 autocomplete="new-password"
+                 required>
+        </div>
+
+        <div class="field">
+          <label for="role">User Role</label>
+
+          <select id="role" required>
+            <option value="ROLE_EMPLOYEE">Employee</option>
+            <option value="ROLE_MANAGER">Manager</option>
+            <option value="ROLE_ADMIN">Admin</option>
+          </select>
+        </div>
+
+        <div class="field full">
+
+          <button type="submit" class="btn btn-green">
+            Save User
+          </button>
+
+          <button type="button"
+                  class="btn btn-secondary"
+                  id="cancelCreate">
+            Cancel
+          </button>
+
+        </div>
+
+      </form>
+
+    </section>
+
+    <!-- CHANGE ROLE FORM -->
+
+    <section class="panel" id="rolePanel" hidden>
+
+      <h2 id="roleTitle">Change User Role</h2>
+
+      <form id="roleForm" class="form-grid">
+
+        <div class="field">
+          <label for="newRole">New Role</label>
+
+          <select id="newRole" required>
+            <option value="ROLE_EMPLOYEE">Employee</option>
+            <option value="ROLE_MANAGER">Manager</option>
+            <option value="ROLE_ADMIN">Admin</option>
+          </select>
+        </div>
+
+        <div class="field full">
+
+          <button type="submit" class="btn btn-green">
+            Save Role
+          </button>
+
+          <button type="button"
+                  class="btn btn-secondary"
+                  id="cancelRole">
+            Cancel
+          </button>
+
+        </div>
+
+      </form>
+
+    </section>
+
+  </main>
+  </div>
+
+  <script>
+
+    const API_BASE = "http://localhost:8080";
+    const token = sessionStorage.getItem("erims_token");
+
+    let selectedUserId = null;
+
+    const createPanel =
+      document.getElementById("createPanel");
+
+    const rolePanel =
+      document.getElementById("rolePanel");
+
+    const userForm =
+      document.getElementById("userForm");
+
+    const roleForm =
+      document.getElementById("roleForm");
+
+    // READ JWT SUBJECT FOR UI PROTECTION
+
+    function getCurrentSubject() {
+      try {
+        const encoded = token.split(".")[1]
+          .replace(/-/g, "+")
+          .replace(/_/g, "/");
+
+        const padded = encoded.padEnd(
+          Math.ceil(encoded.length / 4) * 4, "="
+        );
+
+        const bytes = Uint8Array.from(
+          atob(padded), c => c.charCodeAt(0)
+        );
+
+        const payload = JSON.parse(
+          new TextDecoder().decode(bytes)
+        );
+
+        return payload.sub ?? null;
+
+      } catch {
+        return null;
+      }
+    }
+
+    const currentSubject = getCurrentSubject();
+
+    function isProtectedUser(user) {
+
+      return Number(user.id) === 1 ||
+        String(user.id) === String(currentSubject) ||
+        user.username === currentSubject ||
+        user.email === currentSubject;
+    }
+
+    // DISPLAY MESSAGE
+
+    function showMessage(text, error = false) {
+
+      const element = document.getElementById("message");
+
+      element.textContent = text;
+      element.classList.toggle("error", error);
+    }
+
+    // COMMON API FUNCTION
+
+    async function apiRequest(path, options = {}) {
+
+      const response = await fetch(API_BASE + path, {
+        ...options,
+
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/json",
+
+          ...(options.body
+            ? { "Content-Type": "application/json" }
+            : {})
+        }
+      });
+
+      if (response.status === 401) {
+
+        sessionStorage.removeItem("erims_token");
+        window.location.replace("../index.html");
+
+        throw new Error("Session expired");
+      }
+
+      if (response.status === 403) {
+        throw new Error(
+          "Access denied. Administrator permission required."
+        );
+      }
+
+      if (!response.ok) {
+
+        const errorText = await response.text();
+
+        throw new Error(
+          "HTTP " + response.status + ": " + errorText
+        );
+      }
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      const body = await response.text();
+
+      return body ? JSON.parse(body) : null;
+    }
+
+    // USER STATISTICS
+
+    function updateStatistics(users) {
+
+      document.getElementById(
+        "totalUsers"
+      ).textContent = users.length;
+
+      document.getElementById(
+        "activeUsers"
+      ).textContent = users.filter(
+        user => user.active === true
+      ).length;
+
+      document.getElementById(
+        "inactiveUsers"
+      ).textContent = users.filter(
+        user => user.active === false
+      ).length;
+
+      document.getElementById(
+        "adminUsers"
+      ).textContent = users.filter(
+        user => user.role === "ROLE_ADMIN"
+      ).length;
+    }
+
+    function addCell(row, value) {
+
+      const cell = row.insertCell();
+
+      cell.textContent = value ?? "-";
+
+      return cell;
+    }
+
+    function addBadge(row, value, className) {
+
+      const cell = row.insertCell();
+      const badge = document.createElement("span");
+
+      badge.className = "badge " + className;
+      badge.textContent = value;
+
+      cell.appendChild(badge);
+    }
+
+    function closePanels() {
+
+      createPanel.hidden = true;
+      rolePanel.hidden = true;
+
+      userForm.reset();
+      roleForm.reset();
+
+      selectedUserId = null;
+    }
+
+    // LOAD USERS
+
+    async function loadUsers() {
+
+      const tbody = document.getElementById("userTable");
+
+      try {
+
+        const users = await apiRequest("/api/users");
+
+        if (!Array.isArray(users)) {
+          throw new Error("Unexpected user response");
+        }
+
+        updateStatistics(users);
+
+        tbody.replaceChildren();
+
+        if (users.length === 0) {
+
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+
+          cell.colSpan = 7;
+          cell.textContent = "No users found.";
+
+          return;
+        }
+
+        users.forEach(user => {
+
+          const row = tbody.insertRow();
+
+          addCell(row, user.id);
+          addCell(row, user.username);
+          addCell(row, user.email);
+
+          const validRoles = [
+            "ROLE_ADMIN",
+            "ROLE_MANAGER",
+            "ROLE_EMPLOYEE"
+          ];
+
+          addBadge(
+            row,
+            (user.role ?? "-").replace("ROLE_", ""),
+            validRoles.includes(user.role) ? user.role : ""
+          );
+
+          addBadge(
+            row,
+            user.active ? "ACTIVE" : "INACTIVE",
+            user.active ? "ACTIVE" : "INACTIVE"
+          );
+
+          addCell(
+            row,
+            user.createdAt
+              ? new Date(user.createdAt).toLocaleDateString("en-IN")
+              : "-"
+          );
+
+          const actions = row.insertCell();
+
+          const protectedUser = isProtectedUser(user);
+
+          // CHANGE ROLE BUTTON
+
+          const roleButton =
+            document.createElement("button");
+
+          roleButton.type = "button";
+          roleButton.className = "btn";
+          roleButton.textContent = "Change Role";
+          roleButton.disabled = protectedUser;
+
+          roleButton.addEventListener("click", () => {
+
+            closePanels();
+
+            selectedUserId = user.id;
+
+            document.getElementById(
+              "roleTitle"
+            ).textContent =
+              "Change Role: " + user.username;
+
+            document.getElementById(
+              "newRole"
+            ).value = user.role;
+
+            rolePanel.hidden = false;
+
+            rolePanel.scrollIntoView({
+              behavior: "smooth"
+            });
+          });
+
+          actions.appendChild(roleButton);
+
+          // ACTIVATE / DEACTIVATE BUTTON
+
+          const activeButton =
+            document.createElement("button");
+
+          activeButton.type = "button";
+
+          activeButton.className = user.active
+            ? "btn btn-red"
+            : "btn btn-green";
+
+          activeButton.textContent = user.active
+            ? "Deactivate"
+            : "Activate";
+
+          activeButton.disabled = protectedUser;
+
+          activeButton.addEventListener("click", async () => {
+
+            activeButton.disabled = true;
+
+            try {
+              await toggleActive(user);
+            } finally {
+              activeButton.disabled = protectedUser;
+            }
+          });
+
+          actions.appendChild(activeButton);
+
+        });
+
+      } catch (error) {
+
+        console.error(error);
+
+        showMessage(error.message, true);
+
+        document.getElementById(
+          "createButton"
+        ).disabled = true;
+
+        closePanels();
+
+        tbody.replaceChildren();
+
+        const row = tbody.insertRow();
+        const cell = row.insertCell();
+
+        cell.colSpan = 7;
+        cell.textContent = "Unable to load users.";
+      }
+    }
+
+    // OPEN CREATE FORM
+
+    document.getElementById("createButton")
+      .addEventListener("click", () => {
+
+        closePanels();
+
+        createPanel.hidden = false;
+
+        createPanel.scrollIntoView({
+          behavior: "smooth"
+        });
+      });
+
+    // CREATE USER
+
+    userForm.addEventListener("submit", async event => {
+
+      event.preventDefault();
+
+      const payload = {
+
+        username: document.getElementById(
+          "username"
+        ).value.trim(),
+
+        email: document.getElementById(
+          "email"
+        ).value.trim(),
+
+        password: document.getElementById(
+          "password"
+        ).value,
+
+        role: document.getElementById(
+          "role"
+        ).value
+      };
+
+      if (!payload.username || !payload.email) {
+        showMessage("Username and email are required.", true);
+        return;
+      }
+
+      const saveButton = userForm.querySelector(
+        'button[type="submit"]'
+      );
+
+      saveButton.disabled = true;
+
+      try {
+
+        await apiRequest("/api/users", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+
+        showMessage("User created successfully.");
+
+        closePanels();
+
+        await loadUsers();
+
+      } catch (error) {
+
+        showMessage(error.message, true);
+
+      } finally {
+
+        saveButton.disabled = false;
+      }
+    });
+
+    // UPDATE USER ROLE
+
+    roleForm.addEventListener("submit", async event => {
+
+      event.preventDefault();
+
+      if (selectedUserId === null) return;
+
+      const userId = selectedUserId;
+
+      const payload = {
+        role: document.getElementById("newRole").value
+      };
+
+      const saveButton = roleForm.querySelector(
+        'button[type="submit"]'
+      );
+
+      saveButton.disabled = true;
+
+      try {
+
+        await apiRequest(
+          "/api/users/" + userId + "/role",
+          {
+            method: "PATCH",
+            body: JSON.stringify(payload)
+          }
+        );
+
+        showMessage("User role updated successfully.");
+
+        closePanels();
+
+        await loadUsers();
+
+      } catch (error) {
+
+        showMessage(error.message, true);
+
+      } finally {
+
+        saveButton.disabled = false;
+      }
+    });
+
+    // ACTIVATE OR DEACTIVATE USER
+
+    async function toggleActive(user) {
+
+      if (isProtectedUser(user)) {
+        showMessage("This administrator account is protected.", true);
+        return;
+      }
+
+      const newStatus = !user.active;
+
+      const action = newStatus
+        ? "activate"
+        : "deactivate";
+
+      const confirmed = window.confirm(
+        "Are you sure you want to " +
+        action + " user " + user.username + "?"
+      );
+
+      if (!confirmed) return;
+
+      try {
+
+        await apiRequest(
+          "/api/users/" + user.id + "/active",
+          {
+            method: "PATCH",
+
+            body: JSON.stringify({
+              active: newStatus
+            })
+          }
+        );
+
+        showMessage(
+          newStatus
+            ? "User activated successfully."
+            : "User deactivated successfully."
+        );
+
+        await loadUsers();
+
+      } catch (error) {
+
+        showMessage(error.message, true);
+      }
+    }
+
+    // CANCEL BUTTONS
+
+    document.getElementById("cancelCreate")
+      .addEventListener("click", closePanels);
+
+    document.getElementById("cancelRole")
+      .addEventListener("click", closePanels);
+
+    document.getElementById("logoutButton").addEventListener("click", () => {
+      sessionStorage.removeItem("erims_token");
+      window.location.replace("../index.html");
+    });
+
+    // AUTHENTICATION CHECK
+
+    if (!token) {
+
+      window.location.replace("../index.html");
+
+    } else {
+
+      loadUsers();
+    }
+
+  </script>
+
+</body>
+</html>

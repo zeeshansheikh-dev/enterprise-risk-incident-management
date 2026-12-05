@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERIMS | Risk Management</title>
+  <link rel="stylesheet" href="../css/dashboard.css">
+  <link rel="stylesheet" href="../css/risks.css">
+</head>
+
+<body>
+  <aside class="sidebar"><div class="brand">ERIMS</div><p class="brand-sub">Enterprise Risk Management</p><nav aria-label="Main navigation"><a href="dashboard.html">Overview</a><a href="risks.html" aria-current="page">Risk Management</a><a href="incidents.html">Incident Management</a><a href="tasks.html">Mitigation Tasks</a><a href="compliance.html">Compliance Management</a><a href="users.html">User Management</a><a href="audit.html">Audit Logs</a></nav><div class="sidebar-footer">ERIMS Workspace</div></aside><main class="dashboard"><header class="topbar"><span>Workspace / Risk Management</span><button class="logout-btn" onclick="logout()">Logout</button></header><div class="content risk-content"><h1>Risk Management</h1><p class="intro">Identify, assess and monitor enterprise risks</p><section class="risk-stats" aria-label="Risk summary"><article class="stat-card"><h3>Total Risks</h3><div class="value blue" id="countTotal">--</div></article><article class="stat-card"><h3>Critical</h3><div class="value red" id="countCRITICAL">--</div></article><article class="stat-card"><h3>High</h3><div class="value orange" id="countHIGH">--</div></article><article class="stat-card"><h3>Medium</h3><div class="value yellow" id="countMEDIUM">--</div></article><article class="stat-card"><h3>Low</h3><div class="value green" id="countLOW">--</div></article></section>
+
+    <p id="message" class="message" role="status"></p>
+
+    <section class="panel">
+      <div class="header">
+        <h2>Risk Register</h2>
+        <button class="btn" id="showCreate">
+          + Register Risk
+        </button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Risk Title</th>
+              <th>Category</th>
+              <th>Score</th>
+              <th>Level</th>
+              <th>Status</th>
+              <th>Owner</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="riskTable">
+            <tr>
+              <td colspan="8">Loading risks...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="createPanel" hidden>
+      <h2>Register New Risk</h2>
+
+      <form id="riskForm" class="form-grid">
+        <div class="field">
+          <label for="title">Risk Title</label>
+          <input id="title" required maxlength="200">
+        </div>
+
+        <div class="field">
+          <label for="category">Category</label>
+          <input id="category"
+                 placeholder="e.g. TECHNICAL"
+                 required>
+        </div>
+
+        <div class="field full">
+          <label for="description">Description</label>
+          <textarea id="description" required></textarea>
+        </div>
+
+        <div class="field">
+          <label for="probability">Probability (1–5)</label>
+          <input id="probability" type="number"
+                 min="1" max="5" value="3" required>
+        </div>
+
+        <div class="field">
+          <label for="impact">Impact (1–5)</label>
+          <input id="impact" type="number"
+                 min="1" max="5" value="3" required>
+        </div>
+
+        <div class="field">
+          <label for="ownerId">Owner ID</label>
+          <input id="ownerId" type="number"
+                 min="1" value="1" required>
+        </div>
+
+        <div class="field">
+          <label for="reviewDate">Review Date</label>
+          <input id="reviewDate" type="date" required>
+        </div>
+
+        <div class="field full">
+          <button class="btn" type="submit">
+            Save Risk
+          </button>
+          <button class="btn btn-secondary" type="button" onclick="cancelForm()">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" id="assessmentPanel" hidden>
+      <h2 id="assessmentTitle">Reassess Risk</h2>
+
+      <form id="assessmentForm" class="form-grid">
+        <div class="field">
+          <label for="newProbability">Probability (1–5)</label>
+          <input id="newProbability" type="number"
+                 min="1" max="5" required>
+        </div>
+
+        <div class="field">
+          <label for="newImpact">Impact (1–5)</label>
+          <input id="newImpact" type="number"
+                 min="1" max="5" required>
+        </div>
+
+        <div class="field full">
+          <button class="btn" type="submit">
+            Update Assessment
+          </button>
+          <button class="btn btn-secondary" type="button" onclick="cancelForm()">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+<section class="panel" id="statusPanel" hidden>
+  <h2 id="statusTitle">Update Risk Status</h2>
+
+  <form id="statusForm" class="form-grid">
+    <div class="field">
+      <label for="newStatus">Risk Status</label>
+
+      <input
+        id="newStatus"
+        type="text"
+        placeholder="e.g. IDENTIFIED"
+        required
+      >
+    </div>
+
+    <div class="field full">
+      <button class="btn" type="submit">
+        Save Status
+      </button>
+
+      <button
+        class="btn btn-secondary"
+        type="button"
+        id="cancelStatus"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+</section>
+
+  </div></main>
+
+  <script>
+    const API_BASE = "http://localhost:8080";
+    const token = sessionStorage.getItem("erims_token");
+    const role = sessionStorage.getItem("erims_role");
+const username = sessionStorage.getItem("erims_name");
+
+const isAdmin = role === "ROLE_ADMIN";
+
+const canManageRisks =
+  role === "ROLE_ADMIN" ||
+  role === "ROLE_MANAGER";
+
+    let selectedRiskId = null;
+   function logout() {
+  sessionStorage.removeItem("erims_token");
+  sessionStorage.removeItem("erims_role");
+  sessionStorage.removeItem("erims_name");
+
+  window.location.replace("../index.html");
+}
+function applyRolePermissions() {
+
+  if (!isAdmin) {
+    document.querySelector('nav a[href="users.html"]')
+      ?.remove();
+
+    document.querySelector('nav a[href="audit.html"]')
+      ?.remove();
+  }
+
+  if (!canManageRisks) {
+    document.getElementById("showCreate")
+      .style.display = "none";
+  }
+
+  const footer = document.querySelector(".sidebar-footer");
+
+  footer.replaceChildren();
+
+  const nameElement = document.createElement("div");
+  nameElement.textContent = username || "User";
+  nameElement.style.fontWeight = "600";
+  nameElement.style.color = "#e2e8f0";
+
+  const roleElement = document.createElement("span");
+
+  roleElement.textContent =
+    role ? role.replace("ROLE_", "") : "UNKNOWN";
+
+  roleElement.style.cssText = `
+    display: inline-block;
+    margin-top: 8px;
+    padding: 5px 10px;
+    background: #1e3a8a;
+    color: #93c5fd;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  `;
+
+  footer.append(nameElement, roleElement);
+}
+    function openPanel(id) {
+      if (id && !canManageRisks) {
+  showMessage("You do not have permission.", true);
+  return;
+}
+      ["createPanel", "assessmentPanel", "statusPanel"].forEach(name => {
+        document.getElementById(name).hidden = name !== id;
+      });
+      if (id) document.getElementById(id).scrollIntoView({behavior:"smooth", block:"nearest"});
+    }
+    function cancelForm() { selectedRiskId = null; openPanel(null); }
+
+
+  if (!token || !role) {
+  logout();
+} else {
+  applyRolePermissions();
+  loadRisks();
+}
+
+    function showMessage(text, isError = false) {
+      const element = document.getElementById("message");
+      element.textContent = text;
+      element.classList.toggle("error", isError);
+    }
+
+    async function apiRequest(path, options = {}) {
+      const response = await fetch(API_BASE + path, {
+        ...options,
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/json",
+          ...(options.body ? {
+            "Content-Type": "application/json"
+          } : {})
+        }
+      });
+
+      if (response.status === 401) {
+        sessionStorage.removeItem("erims_token");
+        window.location.replace("../index.html");
+        throw new Error("Session expired");
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          "HTTP " + response.status + ": " + errorText
+        );
+      }
+
+      return response.status === 204
+        ? null
+        : response.json();
+    }
+
+    async function loadRisks() {
+      
+      try {
+        const risks = await apiRequest("/api/risks");
+        if (!Array.isArray(risks)) throw new Error("Invalid risk response");
+        document.getElementById("countTotal").textContent = risks.length;
+        for (const level of ["CRITICAL", "HIGH", "MEDIUM", "LOW"]) {
+          document.getElementById("count" + level).textContent = risks.filter(r => r.riskLevel === level).length;
+        }
+
+        const tbody = document.getElementById("riskTable");
+        tbody.replaceChildren();
+
+        if (!Array.isArray(risks) || risks.length === 0) {
+          const row = tbody.insertRow();
+          const cell = row.insertCell();
+          cell.colSpan = 8;
+          cell.textContent = "No risks registered.";
+          return;
+        }
+
+        risks.forEach(risk => {
+          const row = tbody.insertRow();
+
+          const values = [
+            risk.id,
+            risk.title,
+            risk.category,
+            risk.riskScore,
+            risk.riskLevel,
+            risk.status,
+            risk.ownerName ?? risk.ownerId
+          ];
+
+          values.forEach((value, index) => {
+            const cell = row.insertCell();
+
+            if (index === 4) {
+              const badge = document.createElement("span");
+              badge.className = "badge " +
+                (["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+                  .includes(risk.riskLevel)
+                  ? risk.riskLevel : "");
+              badge.textContent = value ?? "-";
+              cell.appendChild(badge);
+            } else {
+              cell.textContent = value ?? "-";
+            }
+          });
+
+        const actions = row.insertCell();
+
+if (!canManageRisks) {
+  actions.textContent = "View only";
+  return;
+}
+
+const button = document.createElement("button");
+
+          button.className = "btn";
+          button.textContent = "Reassess";
+          button.addEventListener("click", () => {
+            selectedRiskId = risk.id;
+
+            document.getElementById(
+              "newProbability"
+            ).value = risk.probability;
+
+            document.getElementById(
+              "newImpact"
+            ).value = risk.impact;
+
+            document.getElementById(
+              "assessmentTitle"
+            ).textContent = "Reassess: " + risk.title;
+
+            openPanel("assessmentPanel");
+          });
+
+          actions.appendChild(button);
+
+const statusButton = document.createElement("button");
+
+statusButton.className = "btn btn-secondary";
+statusButton.textContent = "Update Status";
+actions.classList.add("row-actions");
+
+statusButton.addEventListener("click", () => {
+  selectedRiskId = risk.id;
+
+  document.getElementById("statusTitle").textContent =
+    "Update Status: " + risk.title;
+
+  document.getElementById("newStatus").value =
+    risk.status ?? "IDENTIFIED";
+
+  openPanel("statusPanel");
+});
+
+actions.appendChild(statusButton);
+
+        });
+
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    }
+
+    document.getElementById("showCreate")
+      .addEventListener("click", () => {
+        const panel = document.getElementById("createPanel");
+        selectedRiskId = null;
+        openPanel(panel.hidden ? "createPanel" : null);
+      });
+
+    document.getElementById("riskForm")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!canManageRisks) {
+  showMessage("Access denied.", true);
+  return;
+}
+
+        const payload = {
+          title: document.getElementById("title").value.trim(),
+          description: document.getElementById(
+            "description"
+          ).value.trim(),
+          category: document.getElementById(
+            "category"
+          ).value.trim().toUpperCase(),
+          probability: Number(
+            document.getElementById("probability").value
+          ),
+          impact: Number(
+            document.getElementById("impact").value
+          ),
+          ownerId: Number(
+            document.getElementById("ownerId").value
+          ),
+          reviewDate: document.getElementById(
+            "reviewDate"
+          ).value
+        };
+
+        try {
+          await apiRequest("/api/risks", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+
+          showMessage("Risk registered successfully.");
+          event.target.reset();
+          document.getElementById(
+            "createPanel"
+          ).hidden = true;
+
+          await loadRisks();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+    document.getElementById("assessmentForm")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!canManageRisks) {
+  showMessage("Access denied.", true);
+  return;
+}
+
+        if (selectedRiskId === null) return;
+
+        const payload = {
+          probability: Number(
+            document.getElementById("newProbability").value
+          ),
+          impact: Number(
+            document.getElementById("newImpact").value
+          )
+        };
+
+        try {
+          await apiRequest(
+            "/api/risks/" + selectedRiskId + "/assessment",
+            {
+              method: "PUT",
+              body: JSON.stringify(payload)
+            }
+          );
+
+          showMessage("Risk reassessed successfully.");
+
+          document.getElementById(
+            "assessmentPanel"
+          ).hidden = true;
+
+          selectedRiskId = null;
+          await loadRisks();
+
+        } catch (error) {
+          showMessage(error.message, true);
+        }
+      });
+
+document.getElementById("statusForm")
+  .addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!canManageRisks) {
+  showMessage("Access denied.", true);
+  return;
+}
+
+    if (selectedRiskId === null) return;
+
+    const status = document.getElementById("newStatus")
+      .value.trim().toUpperCase();
+
+    if (!status) {
+      showMessage("Please enter a status.", true);
+      return;
+    }
+
+    try {
+      await apiRequest(
+        "/api/risks/" + selectedRiskId + "/status",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status })
+        }
+      );
+
+      showMessage("Risk status updated successfully.");
+
+      document.getElementById("statusPanel").hidden = true;
+      selectedRiskId = null;
+
+      await loadRisks();
+
+    } catch (error) {
+      showMessage(error.message, true);
+    }
+  });
+
+document.getElementById("cancelStatus")
+  .addEventListener("click", () => {
+    document.getElementById("statusPanel").hidden = true;
+    selectedRiskId = null;
+  });
+
+  </script>
+</body>
+</html>
