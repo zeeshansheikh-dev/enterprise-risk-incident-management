@@ -1,0 +1,48 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: erims_db
+      MYSQL_USER: erims
+      MYSQL_PASSWORD: ${ERIMS_DB_PASSWORD:?Set ERIMS_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${ERIMS_ROOT_PASSWORD:?Set ERIMS_ROOT_PASSWORD}
+    volumes:
+      - erims_mysql_data:/var/lib/mysql
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./erims-backend/erims
+    environment:
+      DB_URL: jdbc:mysql://db:3306/erims_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: erims
+      DB_PASSWORD: ${ERIMS_DB_PASSWORD:?Set ERIMS_DB_PASSWORD}
+      JWT_SECRET: ${ERIMS_JWT_SECRET:?Set ERIMS_JWT_SECRET}
+      ADMIN_USERNAME: admin
+      ADMIN_EMAIL: admin@erims.local
+      ADMIN_PASSWORD: ${ERIMS_ADMIN_PASSWORD:?Set ERIMS_ADMIN_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./erims-frontend
+    ports:
+      - "127.0.0.1:5501:80"
+    depends_on:
+      - backend
+    mem_limit: 128m
+    restart: unless-stopped
+
+volumes:
+  erims_mysql_data:

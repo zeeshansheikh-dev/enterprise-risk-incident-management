@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "http://localhost:8080/api";
+const API_BASE_URL = (window.location.port === "5500" ? "http://localhost:8080/api" : "/api");
 
 async function apiRequest(endpoint, options = {}) {
   const token = sessionStorage.getItem("erims_token");

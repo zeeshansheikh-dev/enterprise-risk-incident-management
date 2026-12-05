@@ -179,7 +179,7 @@
   </main></div>
 
   <script>
-   const API_BASE = "http://localhost:8080";
+   const API_BASE = (window.location.port === "5500" ? "http://localhost:8080" : "");
 const token = sessionStorage.getItem("erims_token");
 const role = sessionStorage.getItem("erims_role");
 const username = sessionStorage.getItem("erims_name");
