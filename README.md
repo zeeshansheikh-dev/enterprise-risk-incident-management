@@ -221,3 +221,49 @@ Zeeshan Sheikh
 ---
 
 Enterprise Risk & Incident Management System
+
+## Application Screenshots
+
+### Dashboard
+Centralized monitoring with risk indicators, a 5x5 risk heatmap and recent activities.
+
+![Dashboard](screenshots/dashboard.png)
+
+### Risk Management
+Risk registration, assessment, scoring and severity classification.
+
+![Risk Management](screenshots/risks.png)
+
+### Incident Management
+Incident reporting, investigator assignment and lifecycle tracking.
+
+![Incident Management](screenshots/incidents.png)
+
+### Mitigation Tasks
+Risk-linked tasks, priorities, deadlines and progress tracking.
+
+![Mitigation Tasks](screenshots/tasks.png)
+
+### Compliance Management
+Organizational policy monitoring and compliance control tracking.
+
+![Compliance Management](screenshots/compliance.png)
+
+### User Management
+User administration and role-based access management.
+
+![User Management](screenshots/users.png)
+
+### Audit Logs
+Activity monitoring, filtering and CSV export.
+
+![Audit Logs](screenshots/audit.png)
+
+### Secure Login
+
+![Login](screenshots/login.png)
+
+### Swagger API Documentation
+
+![Swagger](screenshots/swagger.png)
+
