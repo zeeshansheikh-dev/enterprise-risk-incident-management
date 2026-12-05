@@ -270,3 +270,82 @@ Activity monitoring, filtering and CSV export.
 ![Swagger](screenshots/swagger.png)
 
 
+
+## Docker Deployment
+
+ERIMS supports containerized deployment using Docker Compose.
+
+### Architecture
+
+| Service | Technology | Port |
+|---|---|---|
+| Frontend | Nginx, HTML, CSS, JavaScript | 5501 |
+| Backend | Java 17, Spring Boot | 8080 (internal) |
+| Database | MySQL 8.4 | 3306 (internal) |
+
+### Prerequisites
+
+- Docker Desktop
+- Docker Compose
+- Git
+
+### Quick Start
+
+Clone the repository:
+
+```bash
+git clone https://github.com/zeeshansheikh-dev/enterprise-risk-incident-management.git
+cd enterprise-risk-incident-management
+```
+
+Create the environment configuration:
+
+```bash
+cp .env.example .env
+```
+
+On Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edit the `.env` file and replace all placeholder credentials with strong, unique values.
+
+Build and start the application:
+
+```bash
+docker compose up -d --build
+```
+
+Access the application:
+
+- Web application: http://localhost:5501
+- Administrator email: admin@erims.local
+- Password: Administrator password configured in `.env` during initial database setup.
+
+### Container Management
+
+```bash
+docker compose ps
+docker compose logs -f backend
+docker compose restart
+docker compose down
+```
+
+Database records are retained in a persistent Docker volume when containers are stopped normally.
+
+### Security
+
+- JWT-based authentication
+- BCrypt password hashing
+- Role-based access control
+- Environment-based credential configuration
+- Restricted CORS configuration
+- Internal backend and database networking
+- Nginx reverse proxy
+
+The actual `.env` file must never be committed to version control.
+
+This Docker configuration is intended for local development and demonstration. Production deployment requires additional security hardening and HTTPS.
+
